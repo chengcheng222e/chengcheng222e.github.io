@@ -181,7 +181,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">156</span>
+          <span class="site-state-item-count">158</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -192,7 +192,7 @@
       </div>
       <div class="site-state-item site-state-tags">
           <a href="/tags/">
-        <span class="site-state-item-count">96</span>
+        <span class="site-state-item-count">98</span>
         <span class="site-state-item-name">标签</span></a>
       </div>
   </nav>
@@ -217,6 +217,261 @@
     </div>
 
     <div class="main-inner index posts-expand">
+
+    
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="">
+    <link itemprop="mainEntityOfPage" href="https://www.cyblogs.com/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/vernonchen.jpg">
+      <meta itemprop="name" content="Vernon">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="简栈">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content=" | 简栈">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          <a href="/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/" class="post-title-link" itemprop="url">MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio</a>
+        </h2>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-04 00:00:00 / 修改时间：16:34:39" itemprop="dateCreated datePublished" datetime="2026-12-04T00:00:00+08:00">2026-12-04</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.2k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>12 分钟</span>
+    </span>
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+          <blockquote>
+<p><strong>一句话概括</strong>：stdio 不是「另一种 HTTP」，而是让 Host 把 MCP Server 当子进程启动，直接用标准输入输出交换 JSON-RPC。没有 URL、没有端口、没有监听；进程就是连接，管道就是通道。它让人眼前一亮的地方不是更快，而是<strong>把「部署一个服务」降级成「执行一条命令」</strong>。</p>
+</blockquote>
+<hr>
+<p>翻 <a target="_blank" rel="noopener" href="https://github.com/ClickHouse/mcp-clickhouse">ClickHouse&#x2F;mcp-clickhouse</a> 时，我被一份配置卡住了：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;mcpServers&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;mcp-clickhouse&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;command&quot;</span><span class="punctuation">:</span> <span class="string">&quot;uv&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;args&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">        <span class="string">&quot;run&quot;</span><span class="punctuation">,</span> <span class="string">&quot;--with&quot;</span><span class="punctuation">,</span> <span class="string">&quot;mcp-clickhouse&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="string">&quot;--python&quot;</span><span class="punctuation">,</span> <span class="string">&quot;3.12&quot;</span><span class="punctuation">,</span> <span class="string">&quot;mcp-clickhouse&quot;</span></span><br><span class="line">      <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;env&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_HOST&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-host&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_PORT&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-port&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_USER&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-user&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_PASSWORD&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-password&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_SECURE&quot;</span><span class="punctuation">:</span> <span class="string">&quot;true&quot;</span></span><br><span class="line">      <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>没有 <code>url</code>，没有 <code>http://127.0.0.1:8000/mcp</code>，也没有 <code>Authorization</code>。只有 <code>command</code>、<code>args</code>、<code>env</code>。</p>
+<p>这玩意儿怎么连？Agent 怎么找到一个没有地址的服务？</p>
+<p>答案有点粗暴：<strong>它不需要被找到。Host 亲自把它生出来。</strong></p>
+<hr>
+<h2 id="一、先拆开最容易混淆的两层连接"><a href="#一、先拆开最容易混淆的两层连接" class="headerlink" title="一、先拆开最容易混淆的两层连接"></a>一、先拆开最容易混淆的两层连接</h2><p>刚看 MCP 时，我脑子里的链路是这样的：</p>
+          <!--noindex-->
+            <div class="post-button">
+              <a class="btn" href="/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/#more" rel="contents">
+                阅读全文 &raquo;
+              </a>
+            </div>
+          <!--/noindex-->
+        
+      
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+        <div class="post-eof"></div>
+      
+    </footer>
+  </article>
+</div>
+
+
+
+
+    
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="">
+    <link itemprop="mainEntityOfPage" href="https://www.cyblogs.com/2026/09/03/%E5%86%99%E4%BD%9C%E5%8F%91%E5%B8%83%E6%8C%87%E5%8D%97/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/vernonchen.jpg">
+      <meta itemprop="name" content="Vernon">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="简栈">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content=" | 简栈">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h2 class="post-title" itemprop="name headline">
+          <a href="/2026/09/03/%E5%86%99%E4%BD%9C%E5%8F%91%E5%B8%83%E6%8C%87%E5%8D%97/" class="post-title-link" itemprop="url">写作发布指南</a>
+        </h2>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-09-03 00:00:00" itemprop="dateCreated datePublished" datetime="2026-09-03T00:00:00+08:00">2026-09-03</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-09-04 09:26:16" itemprop="dateModified" datetime="2026-09-04T09:26:16+08:00">2026-09-04</time>
+    </span>
+
+  
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>856</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+          <h1 id="写作发布指南"><a href="#写作发布指南" class="headerlink" title="写作发布指南"></a>写作发布指南</h1><blockquote>
+<p>这份笔记在库根目录，不在 <code>source/</code> 下，<strong>不会被 Hexo 发布成文章</strong>，只作为本地备忘。</p>
+</blockquote>
+<h2 id="五条命令"><a href="#五条命令" class="headerlink" title="五条命令"></a>五条命令</h2><p>在 Obsidian 里按 <code>Cmd+P</code> 打开命令面板，输入 <code>博客</code> 即可看到全部命令。</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>快捷键</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>博客: 新建文章</td>
+<td><code>Cmd+Shift+N</code></td>
+<td>弹窗填标题&#x2F;分类&#x2F;标签 → 自动建 <code>source/_posts/年/月/</code> 目录、写好 front-matter → 直接打开新文章</td>
+</tr>
+<tr>
+<td>博客: 发布当前文章（归档+构建+上线）</td>
+<td><code>Cmd+Shift+D</code></td>
+<td>归档草稿 → 提交推送源码 → 全量构建 → 部署到 GitHub Pages（有二次确认）</td>
+</tr>
+<tr>
+<td>博客: 启动本地预览</td>
+<td><code>Cmd+Shift+L</code></td>
+<td>后台启动 hexo server 并自动打开浏览器</td>
+</tr>
+<tr>
+<td>博客: 停止本地预览</td>
+<td>—</td>
+<td>关掉预览服务，顺带回收孤儿进程</td>
+</tr>
+<tr>
+<td>博客: 重新构建并上线全站</td>
+<td>—</td>
+<td>不针对单篇，重建整站并部署（改主题、改配置后用）</td>
+</tr>
+</tbody></table>
+<h2 id="日常写作流程"><a href="#日常写作流程" class="headerlink" title="日常写作流程"></a>日常写作流程</h2><ol>
+<li><code>Cmd+Shift+N</code> 新建文章，填标题即可，分类标签默认都是 <code>AI</code></li>
+<li>正常写。截图直接粘贴，PicGo 会自动上传图床并回填链接</li>
+<li><code>Cmd+Shift+L</code> 本地预览，确认排版没问题</li>
+<li><code>Cmd+Shift+D</code> 发布上线</li>
+</ol>
+<p>改排版、调样式时用第 3 步预览就够了，<strong>不用每次都发布</strong>——全量构建要 2.5 分钟左右。</p>
+<h2 id="草稿放哪都行"><a href="#草稿放哪都行" class="headerlink" title="草稿放哪都行"></a>草稿放哪都行</h2><p><code>Cmd+Shift+D</code> 会自动判断：</p>
+          <!--noindex-->
+            <div class="post-button">
+              <a class="btn" href="/2026/09/03/%E5%86%99%E4%BD%9C%E5%8F%91%E5%B8%83%E6%8C%87%E5%8D%97/#more" rel="contents">
+                阅读全文 &raquo;
+              </a>
+            </div>
+          <!--/noindex-->
+        
+      
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+        <div class="post-eof"></div>
+      
+    </footer>
+  </article>
+</div>
+
+
+
 
     
 
@@ -1185,233 +1440,6 @@
 
 
 
-    
-
-
-<div class="post-block">
-  
-  
-
-  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="">
-    <link itemprop="mainEntityOfPage" href="https://www.cyblogs.com/2021/12/04/%E6%95%B0%E6%8D%AE%E5%BA%93%E9%81%87%E5%88%B0%E4%BA%86%E6%AD%BB%E9%94%81%EF%BC%8C%E4%BD%A0%E8%AF%A5%E5%A6%82%E4%BD%95%E6%8E%92%E6%9F%A5%EF%BC%9F/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/vernonchen.jpg">
-      <meta itemprop="name" content="Vernon">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="简栈">
-      <meta itemprop="description" content="">
-    </span>
-
-    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
-      <meta itemprop="name" content=" | 简栈">
-      <meta itemprop="description" content="">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          <a href="/2021/12/04/%E6%95%B0%E6%8D%AE%E5%BA%93%E9%81%87%E5%88%B0%E4%BA%86%E6%AD%BB%E9%94%81%EF%BC%8C%E4%BD%A0%E8%AF%A5%E5%A6%82%E4%BD%95%E6%8E%92%E6%9F%A5%EF%BC%9F/" class="post-title-link" itemprop="url">数据库遇到了死锁，你该如何排查？</a>
-        </h2>
-
-        <div class="post-meta-container">
-          <div class="post-meta">
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-calendar"></i>
-      </span>
-      <span class="post-meta-item-text">发表于</span>
-
-      <time title="创建时间：2021-12-04 00:00:00" itemprop="dateCreated datePublished" datetime="2021-12-04T00:00:00+08:00">2021-12-04</time>
-    </span>
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-calendar-check"></i>
-      </span>
-      <span class="post-meta-item-text">更新于</span>
-      <time title="修改时间：2026-09-04 09:52:31" itemprop="dateModified" datetime="2026-09-04T09:52:31+08:00">2026-09-04</time>
-    </span>
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-folder"></i>
-      </span>
-      <span class="post-meta-item-text">分类于</span>
-        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
-          <a href="/categories/MySQL/" itemprop="url" rel="index"><span itemprop="name">MySQL</span></a>
-        </span>
-    </span>
-
-  
-    <span class="post-meta-break"></span>
-    <span class="post-meta-item" title="本文字数">
-      <span class="post-meta-item-icon">
-        <i class="far fa-file-word"></i>
-      </span>
-      <span class="post-meta-item-text">本文字数：</span>
-      <span>1.2k</span>
-    </span>
-    <span class="post-meta-item" title="阅读时长">
-      <span class="post-meta-item-icon">
-        <i class="far fa-clock"></i>
-      </span>
-      <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>5 分钟</span>
-    </span>
-</div>
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-          <h4 id="背景"><a href="#背景" class="headerlink" title="背景"></a>背景</h4><p>前段时间做了很多慢<code>SQL</code>的优化工作，这周刚好又被反馈服务出现了死锁导致了业务报错。看了一下云数据库的告警日志，发现出现了比较多的<code>事务未提交</code>、<code>死锁</code>、<code>等待行锁</code>的严重警告。都是一些棘手的运维工作，涉及到业务流程的梳理、SQL的优化等工作。</p>
-<p>今天趁这个机会，我们一起看下如何去分析这些问题，主要看下等待行锁、死锁。</p>
-<h4 id="数据库有哪几种锁？"><a href="#数据库有哪几种锁？" class="headerlink" title="数据库有哪几种锁？"></a>数据库有哪几种锁？</h4><p>每次说数据库锁，感觉一大堆。其实如果按照一定的纬度去整理下，还是比较清晰的。如图:</p>
-<p><img data-src="http://static.cyblogs.com/202112041740552.png"></p>
-<p>力度划分：表锁、页锁、行锁</p>
-<p>算法划分：<code>Record Lock</code>、<code>Gap Lock</code>、<code>Next-key Lock</code></p>
-<p>实现机制：乐观锁、悲观锁</p>
-<p>兼容性：排它锁、共享锁、意向锁</p>
-          <!--noindex-->
-            <div class="post-button">
-              <a class="btn" href="/2021/12/04/%E6%95%B0%E6%8D%AE%E5%BA%93%E9%81%87%E5%88%B0%E4%BA%86%E6%AD%BB%E9%94%81%EF%BC%8C%E4%BD%A0%E8%AF%A5%E5%A6%82%E4%BD%95%E6%8E%92%E6%9F%A5%EF%BC%9F/#more" rel="contents">
-                阅读全文 &raquo;
-              </a>
-            </div>
-          <!--/noindex-->
-        
-      
-    </div>
-
-    
-    
-    
-
-    <footer class="post-footer">
-        <div class="post-eof"></div>
-      
-    </footer>
-  </article>
-</div>
-
-
-
-
-    
-
-
-<div class="post-block">
-  
-  
-
-  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="">
-    <link itemprop="mainEntityOfPage" href="https://www.cyblogs.com/2021/11/13/MySql%E4%BA%8B%E5%8A%A1%E6%9C%AA%E6%8F%90%E4%BA%A4%E5%AF%BC%E8%87%B4%E9%94%81%E7%AD%89%E5%BE%85%E5%A6%82%E4%BD%95%E8%A7%A3%E5%86%B3%EF%BC%9F/">
-
-    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
-      <meta itemprop="image" content="/images/vernonchen.jpg">
-      <meta itemprop="name" content="Vernon">
-    </span>
-
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="简栈">
-      <meta itemprop="description" content="">
-    </span>
-
-    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
-      <meta itemprop="name" content=" | 简栈">
-      <meta itemprop="description" content="">
-    </span>
-      <header class="post-header">
-        <h2 class="post-title" itemprop="name headline">
-          <a href="/2021/11/13/MySql%E4%BA%8B%E5%8A%A1%E6%9C%AA%E6%8F%90%E4%BA%A4%E5%AF%BC%E8%87%B4%E9%94%81%E7%AD%89%E5%BE%85%E5%A6%82%E4%BD%95%E8%A7%A3%E5%86%B3%EF%BC%9F/" class="post-title-link" itemprop="url">MySql事务未提交导致锁等待如何解决？</a>
-        </h2>
-
-        <div class="post-meta-container">
-          <div class="post-meta">
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-calendar"></i>
-      </span>
-      <span class="post-meta-item-text">发表于</span>
-
-      <time title="创建时间：2021-11-13 00:00:00" itemprop="dateCreated datePublished" datetime="2021-11-13T00:00:00+08:00">2021-11-13</time>
-    </span>
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-calendar-check"></i>
-      </span>
-      <span class="post-meta-item-text">更新于</span>
-      <time title="修改时间：2026-09-04 09:52:31" itemprop="dateModified" datetime="2026-09-04T09:52:31+08:00">2026-09-04</time>
-    </span>
-    <span class="post-meta-item">
-      <span class="post-meta-item-icon">
-        <i class="far fa-folder"></i>
-      </span>
-      <span class="post-meta-item-text">分类于</span>
-        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
-          <a href="/categories/MySQL/" itemprop="url" rel="index"><span itemprop="name">MySQL</span></a>
-        </span>
-    </span>
-
-  
-    <span class="post-meta-break"></span>
-    <span class="post-meta-item" title="本文字数">
-      <span class="post-meta-item-icon">
-        <i class="far fa-file-word"></i>
-      </span>
-      <span class="post-meta-item-text">本文字数：</span>
-      <span>1.3k</span>
-    </span>
-    <span class="post-meta-item" title="阅读时长">
-      <span class="post-meta-item-icon">
-        <i class="far fa-clock"></i>
-      </span>
-      <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>5 分钟</span>
-    </span>
-</div>
-
-        </div>
-      </header>
-
-    
-    
-    
-    <div class="post-body" itemprop="articleBody">
-          <h4 id="背景"><a href="#背景" class="headerlink" title="背景"></a>背景</h4><p>我们来先看一个图，了解一下故(<strong>事</strong>)事(<strong>故</strong>)的背景：</p>
-<p><img data-src="http://static.cyblogs.com/Jietu20211113-162059.jpg" alt="http:&#x2F;&#x2F;static.cyblogs.com&#x2F;Jietu20211113-162059.jpg"></p>
-<p>有<code>2</code>个跑批任务，其实做的事情是同一件事情，都是为了跟下游系统保持数据的一致性。大任务是每个<code>2h</code>跑一次，小任务是每隔<code>10mins</code>跑一次。除了这<code>2</code>个定时任务以外，还有一个额外的监控任务来做类似的对账，如果发现出现对账不平，就会出现邮件&#x2F;短信告警到相关的责任上。</p>
-<p>这是一个非常有特点的定时任务跑批任务+监控告警的场景了。</p>
-<p>从上面的场景上看，我们可以得出一些结论：为了保证一致性写了大小Job来保证，并且还给出了监控告警，说明数据的重要性是比较强的。</p>
-<p>某天，出现了频繁的告警提示，每<code>10</code>分钟就告警一次，而且内容没有发生变化，说明同步的<code>index</code>没有变化过。</p>
-<h4 id="错误排查"><a href="#错误排查" class="headerlink" title="错误排查"></a>错误排查</h4><h5 id="任务有在正常的执行吗？"><a href="#任务有在正常的执行吗？" class="headerlink" title="任务有在正常的执行吗？"></a>任务有在正常的执行吗？</h5><p>第一反应肯定是在思考，我的大任务与小任务都有正常执行吗？因为之前的都是正常的。上午看了一下日志与进程发现有在跑，还跑除了多次任务，日志打印不明确，看不到具体分支的逻辑。总结一下问题点：</p>
-          <!--noindex-->
-            <div class="post-button">
-              <a class="btn" href="/2021/11/13/MySql%E4%BA%8B%E5%8A%A1%E6%9C%AA%E6%8F%90%E4%BA%A4%E5%AF%BC%E8%87%B4%E9%94%81%E7%AD%89%E5%BE%85%E5%A6%82%E4%BD%95%E8%A7%A3%E5%86%B3%EF%BC%9F/#more" rel="contents">
-                阅读全文 &raquo;
-              </a>
-            </div>
-          <!--/noindex-->
-        
-      
-    </div>
-
-    
-    
-    
-
-    <footer class="post-footer">
-        <div class="post-eof"></div>
-      
-    </footer>
-  </article>
-</div>
-
-
-
-
   <nav class="pagination">
     <span class="page-number current">1</span><a class="page-number" href="/page/2/">2</a><span class="space">&hellip;</span><a class="page-number" href="/page/16/">16</a><a class="extend next" rel="next" title="下一页" aria-label="下一页" href="/page/2/"><i class="fa fa-angle-right"></i></a>
   </nav>
@@ -1435,13 +1463,13 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">378k</span>
+    <span title="站点总字数">382k</span>
   </span>
   <span class="post-meta-item">
     <span class="post-meta-item-icon">
       <i class="fa fa-coffee"></i>
     </span>
-    <span title="站点阅读时长">22:54</span>
+    <span title="站点阅读时长">23:09</span>
   </span>
 </div>
   <div class="powered-by">由 <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/pisces/" rel="noopener" target="_blank">NexT.Pisces</a> 强力驱动

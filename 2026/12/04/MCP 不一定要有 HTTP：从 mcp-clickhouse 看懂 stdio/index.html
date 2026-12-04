@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha256-dABdfBfUoC8vJUBOwGVdm8L9qlMWaHTIfXt+7GnZCIo=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.36/fancybox/fancybox.css" integrity="sha256-zM8WXtG4eUn7dKKNMTuoWZub++VnSfaOpA/8PJfvTBo=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pace/1.2.4/themes/blue/pace-theme-minimal.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pace/1.2.4/pace.min.js" integrity="sha256-gqd7YTjg/BtfqWSwsJOvndl0Bxc8gFImLEkXQT8+qj0=" crossorigin="anonymous" defer></script>
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.cyblogs.com","root":"/","images":"/images","scheme":"Pisces","darkmode":false,"version":"8.23.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac"},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":true,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":true,"pangu":false,"comments":{"style":"tabs","active":"utterances","storage":true,"lazyload":false,"nav":null,"activeClass":"utterances"},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":true}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="一句话概括：stdio 不是「另一种 HTTP」，而是让 Host 把 MCP Server 当子进程启动，直接用标准输入输出交换 JSON-RPC。没有 URL、没有端口、没有监听；进程就是连接，管道就是通道。它让人眼前一亮的地方不是更快，而是把「部署一个服务」降级成「执行一条命令」。   翻 ClickHouse&#x2F;mcp-clickhouse 时，我被一份配置卡住了： 123456">
+<meta property="og:type" content="article">
+<meta property="og:title" content="MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio">
+<meta property="og:url" content="https://www.cyblogs.com/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/index.html">
+<meta property="og:site_name" content="简栈">
+<meta property="og:description" content="一句话概括：stdio 不是「另一种 HTTP」，而是让 Host 把 MCP Server 当子进程启动，直接用标准输入输出交换 JSON-RPC。没有 URL、没有端口、没有监听；进程就是连接，管道就是通道。它让人眼前一亮的地方不是更快，而是把「部署一个服务」降级成「执行一条命令」。   翻 ClickHouse&#x2F;mcp-clickhouse 时，我被一份配置卡住了： 123456">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-03T16:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-04T08:34:39.463Z">
+<meta property="article:author" content="Vernon">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="MCP">
+<meta property="article:tag" content="stdio">
+<meta property="article:tag" content="ClickHouse">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://www.cyblogs.com/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.cyblogs.com/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/","path":"2026/12/04/MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio/","title":"MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio | 简栈</title>
+  
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-6VMBBPPEJ4"></script>
+  <script class="next-config" data-name="google_analytics" type="application/json">{"tracking_id":"G-6VMBBPPEJ4","only_pageview":false,"measure_protocol_api_secret":null}</script>
+  <script src="/js/third-party/analytics/google-analytics.js" defer></script>
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.36/fancybox/fancybox.umd.js" integrity="sha256-hiUEBwFEpLF6DlB8sGXlKo4kPZ46Ui4qGpd0vrVkOm4=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lozad.js/1.16.0/lozad.min.js" integrity="sha256-mOFREFhqmHeQbXpK2lp4nA3qooVgACfh88fpJftLBbc=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script><script src="/js/bookmark.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.4.1/search.js" integrity="sha256-1kfA5uHPf65M5cphT2dvymhkuyHPQp5A53EGZOnOLmc=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.5.0/mermaid.min.js","integrity":"sha256-2obLuIPcceEhkE3G09G33hBdmE55ivVcZUlcKcGNHjU="}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+  <script src="/js/third-party/fancybox.js" defer></script>
+
+  <script src="/js/third-party/pace.js" defer></script>
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="简栈" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">简栈</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">拥抱AI，持续成长</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E5%85%88%E6%8B%86%E5%BC%80%E6%9C%80%E5%AE%B9%E6%98%93%E6%B7%B7%E6%B7%86%E7%9A%84%E4%B8%A4%E5%B1%82%E8%BF%9E%E6%8E%A5"><span class="nav-number">1.</span> <span class="nav-text">一、先拆开最容易混淆的两层连接</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81stdio-%E5%88%B0%E5%BA%95%E5%81%9A%E4%BA%86%E4%BB%80%E4%B9%88"><span class="nav-number">2.</span> <span class="nav-text">二、stdio 到底做了什么</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-Host-%E5%90%AF%E5%8A%A8%E5%AD%90%E8%BF%9B%E7%A8%8B"><span class="nav-number">2.1.</span> <span class="nav-text">1. Host 启动子进程</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E4%B8%A4%E6%A0%B9%E7%AE%A1%E9%81%93%EF%BC%8C%E4%B8%80%E7%A7%8D%E6%B6%88%E6%81%AF%E6%A0%BC%E5%BC%8F"><span class="nav-number">2.2.</span> <span class="nav-text">2. 两根管道，一种消息格式</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-%E8%BF%9B%E7%A8%8B%E6%98%AF%E4%BC%A0%E8%BE%93%E9%80%9A%E9%81%93%EF%BC%8Cid-%E8%B4%9F%E8%B4%A3%E9%85%8D%E5%AF%B9"><span class="nav-number">2.3.</span> <span class="nav-text">3. 进程是传输通道，id 负责配对</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#4-%E5%85%B3%E9%97%AD-stdin%EF%BC%8C%E5%B0%B1%E6%98%AF%E5%85%B3%E9%97%AD%E8%BF%9E%E6%8E%A5"><span class="nav-number">2.4.</span> <span class="nav-text">4. 关闭 stdin，就是关闭连接</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E7%9C%BC%E4%BA%AE%E4%B9%8B%E5%90%8E%EF%BC%8C%E5%BE%97%E6%B3%BC%E4%B8%80%E7%9B%86%E5%86%B7%E6%B0%B4%EF%BC%9Astdio-%E2%89%A0-%E6%B2%A1%E6%9C%89%E7%BD%91%E7%BB%9C"><span class="nav-number">3.</span> <span class="nav-text">三、眼亮之后，得泼一盆冷水：stdio ≠ 没有网络</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E6%8A%8A%E4%B8%80%E6%AC%A1%E6%9F%A5%E8%AF%A2%E8%B5%B0%E5%AE%8C"><span class="nav-number">4.</span> <span class="nav-text">四、把一次查询走完</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AC%AC-1-%E6%AD%A5%EF%BC%9AHost-%E6%8B%89%E8%B5%B7%E8%BF%9B%E7%A8%8B"><span class="nav-number">4.1.</span> <span class="nav-text">第 1 步：Host 拉起进程</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AC%AC-2-%E6%AD%A5%EF%BC%9A%E5%8D%8F%E8%AE%AE%E5%8F%91%E7%8E%B0"><span class="nav-number">4.2.</span> <span class="nav-text">第 2 步：协议发现</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AC%AC-3-%E6%AD%A5%EF%BC%9A%E5%88%97%E5%87%BA%E5%B7%A5%E5%85%B7"><span class="nav-number">4.3.</span> <span class="nav-text">第 3 步：列出工具</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AC%AC-4-%E6%AD%A5%EF%BC%9ALLM-%E5%86%B3%E7%AD%96%EF%BC%8CHost-%E6%89%A7%E8%A1%8C"><span class="nav-number">4.4.</span> <span class="nav-text">第 4 步：LLM 决策，Host 执行</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AC%AC-5-%E6%AD%A5%EF%BC%9AServer-%E6%9F%A5%E5%BA%93%E5%B9%B6%E5%9B%9E%E5%8C%85"><span class="nav-number">4.5.</span> <span class="nav-text">第 5 步：Server 查库并回包</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81stdio-%E5%92%8C-Streamable-HTTP%EF%BC%8C%E5%88%B0%E5%BA%95%E9%80%89%E8%B0%81"><span class="nav-number">5.</span> <span class="nav-text">五、stdio 和 Streamable HTTP，到底选谁</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E4%B8%BA%E4%BB%80%E4%B9%88%E6%88%91%E8%A7%89%E5%BE%97%E8%BF%99%E4%B8%AA%E8%AE%BE%E8%AE%A1%E3%80%8C%E7%9C%BC%E5%89%8D%E4%B8%80%E4%BA%AE%E3%80%8D"><span class="nav-number">6.</span> <span class="nav-text">六、为什么我觉得这个设计「眼前一亮」</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%83%E3%80%81%E6%94%B6%E4%B8%AA%E5%B0%BE"><span class="nav-number">7.</span> <span class="nav-text">七、收个尾</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83"><span class="nav-number">8.</span> <span class="nav-text">参考</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="Vernon"
+      src="/images/vernonchen.jpg">
+  <p class="site-author-name" itemprop="name">Vernon</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">158</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">68</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">98</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/chengcheng222e" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;chengcheng222e" rel="noopener me" target="_blank"><i class="github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:chengcheng222e@gmail.com" title="E-Mail → mailto:chengcheng222e@gmail.com" rel="noopener me" target="_blank"><i class="envelope fa-fw"></i>E-Mail</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.cyblogs.com/2026/12/04/MCP%20%E4%B8%8D%E4%B8%80%E5%AE%9A%E8%A6%81%E6%9C%89%20HTTP%EF%BC%9A%E4%BB%8E%20mcp-clickhouse%20%E7%9C%8B%E6%87%82%20stdio/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/vernonchen.jpg">
+      <meta itemprop="name" content="Vernon">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="简栈">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio | 简栈">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          MCP 不一定要有 HTTP：从 mcp-clickhouse 看懂 stdio
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-04 00:00:00 / 修改时间：16:34:39" itemprop="dateCreated datePublished" datetime="2026-12-04T00:00:00+08:00">2026-12-04</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.2k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>12 分钟</span>
+    </span>
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><blockquote>
+<p><strong>一句话概括</strong>：stdio 不是「另一种 HTTP」，而是让 Host 把 MCP Server 当子进程启动，直接用标准输入输出交换 JSON-RPC。没有 URL、没有端口、没有监听；进程就是连接，管道就是通道。它让人眼前一亮的地方不是更快，而是<strong>把「部署一个服务」降级成「执行一条命令」</strong>。</p>
+</blockquote>
+<hr>
+<p>翻 <a target="_blank" rel="noopener" href="https://github.com/ClickHouse/mcp-clickhouse">ClickHouse&#x2F;mcp-clickhouse</a> 时，我被一份配置卡住了：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;mcpServers&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;mcp-clickhouse&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;command&quot;</span><span class="punctuation">:</span> <span class="string">&quot;uv&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;args&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">        <span class="string">&quot;run&quot;</span><span class="punctuation">,</span> <span class="string">&quot;--with&quot;</span><span class="punctuation">,</span> <span class="string">&quot;mcp-clickhouse&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="string">&quot;--python&quot;</span><span class="punctuation">,</span> <span class="string">&quot;3.12&quot;</span><span class="punctuation">,</span> <span class="string">&quot;mcp-clickhouse&quot;</span></span><br><span class="line">      <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;env&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_HOST&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-host&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_PORT&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-port&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_USER&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-user&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_PASSWORD&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-password&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;CLICKHOUSE_SECURE&quot;</span><span class="punctuation">:</span> <span class="string">&quot;true&quot;</span></span><br><span class="line">      <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>没有 <code>url</code>，没有 <code>http://127.0.0.1:8000/mcp</code>，也没有 <code>Authorization</code>。只有 <code>command</code>、<code>args</code>、<code>env</code>。</p>
+<p>这玩意儿怎么连？Agent 怎么找到一个没有地址的服务？</p>
+<p>答案有点粗暴：<strong>它不需要被找到。Host 亲自把它生出来。</strong></p>
+<hr>
+<h2 id="一、先拆开最容易混淆的两层连接"><a href="#一、先拆开最容易混淆的两层连接" class="headerlink" title="一、先拆开最容易混淆的两层连接"></a>一、先拆开最容易混淆的两层连接</h2><p>刚看 MCP 时，我脑子里的链路是这样的：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Agent  ──HTTP──&gt;  MCP Server  ──HTTP──&gt;  数据库</span><br></pre></td></tr></table></figure>
+
+<p>顺着这张图看 stdio，很容易得出「Agent 不走 HTTP，改用管道查 ClickHouse」。<strong>这个理解是错的。</strong></p>
+<p>MCP 只管 <strong>Host（MCP Client）↔ MCP Server</strong> 这一段怎么传消息。MCP Server 收到工具调用后怎么连业务系统，是它自己的事。</p>
+<p>mcp-clickhouse 的真实结构是这样：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line">用户</span><br><span class="line"> │  自然语言</span><br><span class="line"> ▼</span><br><span class="line">┌─────────────────────────────────────────────┐</span><br><span class="line">│ Host：Claude Desktop / Cursor / 自研 Agent     │</span><br><span class="line">│                                             │</span><br><span class="line">│  LLM ──tool_use──&gt; MCP Client                 │</span><br><span class="line">│                       │                     │</span><br><span class="line">│                       │ stdio：stdin/stdout  │</span><br><span class="line">└───────────────────────┼─────────────────────┘</span><br><span class="line">                        │ 启动 + 双向字节流</span><br><span class="line">                        ▼</span><br><span class="line">               ┌──────────────────────┐</span><br><span class="line">               │ mcp-clickhouse 进程   │</span><br><span class="line">               │  MCP Server           │</span><br><span class="line">               └──────────┬───────────┘</span><br><span class="line">                          │ clickhouse-connect</span><br><span class="line">                          │ 数据库自己的 HTTP(S) 接口</span><br><span class="line">                          ▼</span><br><span class="line">               ┌──────────────────────┐</span><br><span class="line">               │   ClickHouse 集群     │</span><br><span class="line">               └──────────────────────┘</span><br></pre></td></tr></table></figure>
+
+<p>两条连接各走各的：</p>
+<ol>
+<li><strong>Host ↔ MCP Server</strong>：可以是 stdio，也可以是 Streamable HTTP。</li>
+<li><strong>MCP Server ↔ ClickHouse</strong>：走数据库客户端协议，通常是 ClickHouse 的 HTTP(S) 接口。</li>
+</ol>
+<p>更容易踩坑的是变量，也分成了两组：</p>
+<table>
+<thead>
+<tr>
+<th>变量组</th>
+<th>代表变量</th>
+<th>管的是谁</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CLICKHOUSE_HOST</code> &#x2F; <code>CLICKHOUSE_PORT</code> &#x2F; <code>CLICKHOUSE_SECURE</code></td>
+<td>数据库地址、TLS</td>
+<td><strong>出站</strong>：MCP Server 怎么连 ClickHouse</td>
+</tr>
+<tr>
+<td><code>CLICKHOUSE_MCP_SERVER_TRANSPORT</code> &#x2F; <code>CLICKHOUSE_MCP_BIND_HOST</code> &#x2F; <code>CLICKHOUSE_MCP_BIND_PORT</code></td>
+<td>MCP 传输、监听地址</td>
+<td><strong>入站</strong>：Host 怎么连 MCP Server</td>
+</tr>
+</tbody></table>
+<p><code>CLICKHOUSE_HOST</code> 里明明有 host，指的却是 ClickHouse 数据库主机；<code>CLICKHOUSE_MCP_BIND_HOST</code> 才是 MCP HTTP 服务的监听地址。<strong>stdio 模式下后者直接失效</strong>——压根没有监听。</p>
+<p>ClickHouse 这个例子好就好在这里：同一个进程，把「MCP 传输」和「业务系统连接」切成了两张皮。</p>
+<hr>
+<h2 id="二、stdio-到底做了什么"><a href="#二、stdio-到底做了什么" class="headerlink" title="二、stdio 到底做了什么"></a>二、stdio 到底做了什么</h2><p>规范里的定义很朴素：</p>
+<blockquote>
+<p>Client launches the MCP server as a subprocess. The server reads JSON-RPC messages from <code>stdin</code> and writes JSON-RPC messages to <code>stdout</code>.</p>
+</blockquote>
+<p>翻成工程动作，是四件事。</p>
+<h3 id="1-Host-启动子进程"><a href="#1-Host-启动子进程" class="headerlink" title="1. Host 启动子进程"></a>1. Host 启动子进程</h3><p>不是 <code>curl http://...</code>，而是 <code>fork/exec</code>：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">uv run --with mcp-clickhouse --python 3.12 mcp-clickhouse</span><br></pre></td></tr></table></figure>
+
+<p><code>uv</code> 负责拉包、准备 Python 3.12 环境、执行 <code>mcp-clickhouse</code> 这个 console script。脚本入口最终调用：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># mcp_clickhouse/main.py（当前仓库 HEAD，已按语义简化）</span></span><br><span class="line">transport = get_mcp_config().server_transport</span><br><span class="line"><span class="keyword">if</span> transport <span class="keyword">in</span> (<span class="string">&quot;http&quot;</span>, <span class="string">&quot;sse&quot;</span>):</span><br><span class="line">    mcp.run(transport=transport, host=..., port=...)</span><br><span class="line"><span class="keyword">else</span>:</span><br><span class="line">    mcp.run(transport=transport)   <span class="comment"># 默认 stdio，不传 host/port</span></span><br></pre></td></tr></table></figure>
+
+<p>默认 <code>CLICKHOUSE_MCP_SERVER_TRANSPORT=stdio</code>。照 README 配好 <code>command</code>，启动的不是一个 Web 服务，而是一个<strong>安静等着读 stdin 的进程</strong>。</p>
+<h3 id="2-两根管道，一种消息格式"><a href="#2-两根管道，一种消息格式" class="headerlink" title="2. 两根管道，一种消息格式"></a>2. 两根管道，一种消息格式</h3><p>Host 拿着子进程的 <code>stdin</code> 和 <code>stdout</code>：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">Host 写 stdin  ──&gt;  Server 读 stdin</span><br><span class="line">Host 读 stdout &lt;──  Server 写 stdout</span><br><span class="line">Server 写 stderr ──&gt; 日志（可有可无）</span><br></pre></td></tr></table></figure>
+
+<p>消息是 <strong>UTF-8 的 JSON-RPC</strong>，<strong>一行一条</strong>。以 <code>2026-07-28</code> 版协议为例，每行大致长这样（为便于阅读做了多行排版，真实传输必须压成一行）：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;jsonrpc&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2.0&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="number">2</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;method&quot;</span><span class="punctuation">:</span> <span class="string">&quot;tools/call&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;params&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;run_query&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;arguments&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;query&quot;</span><span class="punctuation">:</span> <span class="string">&quot;SELECT 1&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;_meta&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;io.modelcontextprotocol/protocolVersion&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-07-28&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;io.modelcontextprotocol/clientInfo&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;ExampleClient&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;version&quot;</span><span class="punctuation">:</span> <span class="string">&quot;1.0.0&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;io.modelcontextprotocol/clientCapabilities&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span><span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>真传的时候，上面这一整坨就是 stdout&#x2F;stdin 上的<strong>一个物理行</strong>。新版协议把版本、身份、能力放进每个请求的 <code>params._meta</code>；老版协议靠连接开始时的一次 <code>initialize</code> 握手。管道没换，消息语义换了代。</p>
+<p>两条硬性规则得记住：</p>
+<ul>
+<li>一条消息一行，<strong>JSON 内部不能有裸换行</strong>。想输出带换行的 SQL 结果，得转义成 <code>\n</code>，或者放在 JSON 字符串里。</li>
+<li><code>stdout</code> 是协议通道，<strong>只允许写合法 MCP 消息</strong>。日志、报错、调试信息一律去 <code>stderr</code>。</li>
+</ul>
+<p>后一条尤其容易翻车。很多 Python 程序喜欢随手 <code>print(&quot;connected&quot;)</code>，普通 CLI 里没问题；stdio MCP Server 里这一行会把 Client 的 JSON 解析器直接搞崩。规范说得很死：Server <strong>MUST NOT</strong> write anything to <code>stdout</code> that is not a valid MCP message。</p>
+<h3 id="3-进程是传输通道，id-负责配对"><a href="#3-进程是传输通道，id-负责配对" class="headerlink" title="3. 进程是传输通道，id 负责配对"></a>3. 进程是传输通道，<code>id</code> 负责配对</h3><p>stdio 没有 URL，也没有 TCP 连接。Client 怎么把请求和响应对上？靠 <strong>JSON-RPC 的 <code>id</code></strong>。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">Client → stdin：&#123;&quot;id&quot;: 7, &quot;method&quot;: &quot;tools/call&quot;, ...&#125;</span><br><span class="line">Server → stdout：&#123;&quot;id&quot;: 7, &quot;result&quot;: &#123;...&#125;&#125;</span><br></pre></td></tr></table></figure>
+
+<p>中间还可能穿插进度通知。都挤在同一根 stdout 里，靠 <code>id</code> 和消息类型区分。</p>
+<p>别把「进程生命周期」和「协议会话」混起来：2026-07-28 的 MCP 是<strong>无状态协议</strong>，<code>stdio</code> 进程不等于一次对话或 session，Client 甚至能在同一根管道上交错发送不同任务的请求。每个请求自带协议版本和能力元数据，服务端不得靠「之前那条请求」建立上下文。进程只负责搬消息，不是上下文容器。</p>
+<h3 id="4-关闭-stdin，就是关闭连接"><a href="#4-关闭-stdin，就是关闭连接" class="headerlink" title="4. 关闭 stdin，就是关闭连接"></a>4. 关闭 stdin，就是关闭连接</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">Client 关闭 stdin</span><br><span class="line">  → Server 读到 EOF，优雅退出</span><br><span class="line">  → 迟迟不退？SIGTERM → SIGKILL</span><br></pre></td></tr></table></figure>
+
+<p>没有 <code>DELETE /mcp</code>，没有端口回收，没有负载均衡摘流。<strong>进程生命周期就是连接生命周期。</strong></p>
+<hr>
+<h2 id="三、眼亮之后，得泼一盆冷水：stdio-≠-没有网络"><a href="#三、眼亮之后，得泼一盆冷水：stdio-≠-没有网络" class="headerlink" title="三、眼亮之后，得泼一盆冷水：stdio ≠ 没有网络"></a>三、眼亮之后，得泼一盆冷水：stdio ≠ 没有网络</h2><p>这是最容易被标题带偏的地方。</p>
+<p>看这份配置：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">&quot;env&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;CLICKHOUSE_HOST&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-host&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;CLICKHOUSE_PORT&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&lt;clickhouse-port&gt;&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;CLICKHOUSE_SECURE&quot;</span><span class="punctuation">:</span> <span class="string">&quot;true&quot;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p><code>mcp-clickhouse</code> 收到 <code>tools/call(run_query)</code> 后，还是要用 <code>clickhouse-connect</code> 连 ClickHouse 集群。ClickHouse 在远端，那这一段<strong>照样是网络请求，照样是 HTTP(S)</strong>。</p>
+<p>准确说法是：</p>
+<blockquote>
+<p><strong>stdio 去掉的是「Host → MCP Server」这一跳的网络监听，不是整个 Agent 系统的网络依赖。</strong></p>
+</blockquote>
+<p>省掉的是：</p>
+<ul>
+<li>给工具服务分配端口</li>
+<li>启动常驻 Web 服务</li>
+<li>配 TLS、反向代理、鉴权网关</li>
+<li>处理 Origin &#x2F; DNS rebinding &#x2F; Session ID</li>
+<li>服务注册、健康检查、跨机访问</li>
+</ul>
+<p>没省掉的是：</p>
+<ul>
+<li>数据库客户端到数据库的连接</li>
+<li>数据库账号、网络 ACL、查询权限</li>
+<li>SQL 能读到什么数据</li>
+</ul>
+<p>权限边界没动：<strong>stdio 不是沙箱，子进程继承的是 Host 用户在本机的权限</strong>。它能读环境变量、能连内网、能读本地文件。README 说 stdio 默认不要求 MCP 层鉴权，是因为通道只有本机父子进程能用，不是说工具调用天然安全。</p>
+<p>这句话值得单独加粗：</p>
+<blockquote>
+<p><strong>传输层不监听网络 ≠ 工具层没有权限。真正兜底的永远是 ClickHouse 的账号权限与 <code>readonly=1</code>。</strong></p>
+</blockquote>
+<p>mcp-clickhouse 的默认策略就很克制：<code>run_query</code> 默认只读，想开写权限要显式设 <code>CLICKHOUSE_ALLOW_WRITE_ACCESS=true</code>。跟用 stdio 还是 HTTP 无关。</p>
+<hr>
+<h2 id="四、把一次查询走完"><a href="#四、把一次查询走完" class="headerlink" title="四、把一次查询走完"></a>四、把一次查询走完</h2><p>假设用户对 Agent 说：「帮我看看有哪些数据库。」</p>
+<h3 id="第-1-步：Host-拉起进程"><a href="#第-1-步：Host-拉起进程" class="headerlink" title="第 1 步：Host 拉起进程"></a>第 1 步：Host 拉起进程</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">Host ──exec──&gt; uv run --with mcp-clickhouse ... mcp-clickhouse</span><br><span class="line">Host 持有：子进程 stdin / stdout / stderr</span><br></pre></td></tr></table></figure>
+
+<h3 id="第-2-步：协议发现"><a href="#第-2-步：协议发现" class="headerlink" title="第 2 步：协议发现"></a>第 2 步：协议发现</h3><p>现代 MCP（<code>2026-07-28</code>）已经不要求连接级 <code>initialize</code> 握手。每个请求在 <code>params._meta</code> 里自带 <code>io.modelcontextprotocol/protocolVersion</code> 与 <code>io.modelcontextprotocol/clientCapabilities</code>；Client 可以先发 <code>server/discover</code> 探一下对方支持哪些版本，再发 <code>tools/list</code>。</p>
+<p>mcp-clickhouse 当前 README 写得很清楚：实现 <code>2026-07-28</code>，同时兼容 <code>2024-11-05</code> 到 <code>2025-11-25</code> 的老式 <code>initialize</code> 握手。<strong>双时代兼容</strong>，老客户端也能连。</p>
+<blockquote>
+<p>你以前写过的 <code>initialize → notifications/initialized → tools/list</code> 那套没白学，它属于 2025-11-25 及更早版本的连接生命周期；新规范把版本与能力从「一次握手」挪到了「每个请求」。传输层还是那根管道，变的是协议语义。</p>
+</blockquote>
+<h3 id="第-3-步：列出工具"><a href="#第-3-步：列出工具" class="headerlink" title="第 3 步：列出工具"></a>第 3 步：列出工具</h3><figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;jsonrpc&quot;</span><span class="punctuation">:</span><span class="string">&quot;2.0&quot;</span><span class="punctuation">,</span><span class="attr">&quot;id&quot;</span><span class="punctuation">:</span><span class="number">1</span><span class="punctuation">,</span><span class="attr">&quot;method&quot;</span><span class="punctuation">:</span><span class="string">&quot;tools/list&quot;</span><span class="punctuation">,</span><span class="attr">&quot;params&quot;</span><span class="punctuation">:</span><span class="punctuation">&#123;</span>...<span class="punctuation">&#125;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p><code>stdout</code> 返回 <code>list_databases</code>、<code>list_tables</code>、<code>run_query</code> 及各自的 <code>inputSchema</code>。Host 把工具清单放进 LLM 上下文。</p>
+<h3 id="第-4-步：LLM-决策，Host-执行"><a href="#第-4-步：LLM-决策，Host-执行" class="headerlink" title="第 4 步：LLM 决策，Host 执行"></a>第 4 步：LLM 决策，Host 执行</h3><p>LLM 只输出「我要调 <code>list_databases</code>」的结构化意图。<strong>真正发起 <code>tools/call</code> 的是 Host 里的 MCP Client</strong>，它把 JSON-RPC 写进子进程 stdin。</p>
+<p>再强调一遍：LLM 从头到尾没碰管道，也没碰 ClickHouse。</p>
+<h3 id="第-5-步：Server-查库并回包"><a href="#第-5-步：Server-查库并回包" class="headerlink" title="第 5 步：Server 查库并回包"></a>第 5 步：Server 查库并回包</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">mcp-clickhouse</span><br><span class="line">  → clickhouse-connect</span><br><span class="line">  → ClickHouse HTTP(S) 接口执行查询</span><br><span class="line">  → 组装 JSON 工具结果</span><br><span class="line">  → 一行 JSON-RPC 写回 stdout</span><br></pre></td></tr></table></figure>
+
+<p>Host 读 <code>stdout</code>，用 <code>id</code> 找到对应请求，把工具结果交回 LLM，LLM 再用自然语言回答用户。</p>
+<p>整条链路里，<strong>只有 Host ↔ MCP Server 是 stdio；MCP Server ↔ ClickHouse 仍然是数据库协议</strong>。</p>
+<hr>
+<h2 id="五、stdio-和-Streamable-HTTP，到底选谁"><a href="#五、stdio-和-Streamable-HTTP，到底选谁" class="headerlink" title="五、stdio 和 Streamable HTTP，到底选谁"></a>五、stdio 和 Streamable HTTP，到底选谁</h2><p>先把名字说准：MCP 现行的两个标准传输是 <strong>stdio</strong> 和 <strong>Streamable HTTP</strong>。老的 <code>HTTP + SSE</code>（两个端点、先建 SSE 再拿 POST 地址）从 <code>2025-03-26</code> 起已被标记废弃；<code>2026-07-28</code> 又进一步取消了 Streamable HTTP 的独立 GET 流和协议级 session。别再拿 2024 年的图讲 2026 的协议。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>stdio</th>
+<th>Streamable HTTP</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>连接方式</td>
+<td>Host 启动本地子进程</td>
+<td>Client POST 到独立服务的 MCP endpoint</td>
+</tr>
+<tr>
+<td>地址</td>
+<td>无 URL、无端口</td>
+<td><code>https://host/mcp</code></td>
+</tr>
+<tr>
+<td>消息载体</td>
+<td>stdin &#x2F; stdout，每行一条 JSON-RPC</td>
+<td>每次请求一个 HTTP POST；响应是 JSON 或请求级 SSE</td>
+</tr>
+<tr>
+<td>协议元数据</td>
+<td>全在 JSON-RPC <code>_meta</code> 里</td>
+<td><code>_meta</code> 为准，同时镜像到 <code>MCP-Protocol-Version</code> 等 HTTP 头</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>关 stdin → 进程退出</td>
+<td>请求级；新版不再依赖协议级 session</td>
+</tr>
+<tr>
+<td>鉴权面</td>
+<td>默认靠本机进程边界；数据库权限另算</td>
+<td>必须考虑 Token &#x2F; OAuth、Origin、绑定地址、代理</td>
+</tr>
+<tr>
+<td>进程归属</td>
+<td>跟 Host 同机，通常一对一</td>
+<td>可独立部署，被多个 Client 共享</td>
+</tr>
+<tr>
+<td>升级方式</td>
+<td>重启子进程，换 <code>command</code> &#x2F; 包版本</td>
+<td>服务端滚动发布，Client 通常无感</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>本机工具、CLI 插件、IDE 集成</td>
+<td>团队共享、远程服务、SaaS、网关后面</td>
+</tr>
+</tbody></table>
+<p>一句话判断：</p>
+<blockquote>
+<p><strong>工具跟着人走，用 stdio；工具要服务一群人，用 Streamable HTTP。</strong></p>
+</blockquote>
+<p>mcp-clickhouse 两种都给了。设 <code>CLICKHOUSE_MCP_SERVER_TRANSPORT=http</code>，它才监听 <code>127.0.0.1:8000/mcp</code>；此时 README 明确要求默认开启鉴权（静态 Bearer Token 或 OAuth&#x2F;OIDC），没配就启动失败。设回 <code>stdio</code>，这些入站网络问题集体消失。</p>
+<p>这个对照比讲十页架构图都直观：<strong>同一个 Server、同一组工具、同一份 JSON-RPC，只换 transport，运维模型完全变了。</strong></p>
+<hr>
+<h2 id="六、为什么我觉得这个设计「眼前一亮」"><a href="#六、为什么我觉得这个设计「眼前一亮」" class="headerlink" title="六、为什么我觉得这个设计「眼前一亮」"></a>六、为什么我觉得这个设计「眼前一亮」</h2><p>管道本身一点都不新，Unix 管道比 HTTP 老得多。让我觉得舒服的是它把 MCP 的层次切得干净：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">协议语义层：tools/list、tools/call、resources/read ……</span><br><span class="line">传输绑定层：stdio | Streamable HTTP | 自定义</span><br><span class="line">业务执行层：数据库驱动、API 客户端、本地文件系统</span><br></pre></td></tr></table></figure>
+
+<p>三层互不绑架：</p>
+<ul>
+<li>工具代码不知道自己会被管道调用，还是被 HTTP 调用。</li>
+<li>协议代码不关心工具是查 ClickHouse，还是读本地文件。</li>
+<li>换传输不改工具，换数据库不改协议。</li>
+</ul>
+<p>以前接一个内部系统，默认动作是：「写个 Spring Boot 服务、开个接口、上网关、配鉴权、发版」。现在个人电脑上的 Agent 接一个本地工具，可以只是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">写个命令 → 声明 inputSchema → 配进 mcpServers → 完事</span><br></pre></td></tr></table></figure>
+
+<p><strong>没有服务，只有子进程。</strong> 对个人工具、IDE 插件、内部小助手来说，这砍掉的是一整套部署面，也是一整套攻击面。</p>
+<p>边界也很清楚：</p>
+<ol>
+<li><strong>只能本机、单 Host</strong>。子进程跑在启动它的机器上，远程 Agent 用不了。</li>
+<li><strong>每个 Host 自己拉一份进程</strong>。十个人用，就有十份运行环境，版本与配置要自己管。</li>
+<li><strong>stdout 是独占资源</strong>。一行调试 <code>print</code> 就能污染协议流；日志必须走 <code>stderr</code>。</li>
+<li><strong>进程崩溃会丢掉在途请求</strong>。新版协议是无状态的，Client 可以重启进程重试，但不等于业务事务自动恢复。</li>
+<li><strong>别把「没端口」当成「没权限」</strong>。数据库凭证在 <code>env</code> 里，工具能做什么，最终由数据库授权决定。</li>
+</ol>
+<hr>
+<h2 id="七、收个尾"><a href="#七、收个尾" class="headerlink" title="七、收个尾"></a>七、收个尾</h2><p>我以前理解 MCP，总下意识把它想成一个「带 URL 的工具服务」。看到 mcp-clickhouse 的 stdio 配置，才把那根线剪断：</p>
+<blockquote>
+<p><strong>MCP 说到底是一份 JSON-RPC 消息契约；HTTP 只是其中一种搬运方式。</strong></p>
+</blockquote>
+<p>stdio 把这份契约塞进最古老的进程管道里，于是「接入一个工具」从「发布一个服务」退回到「执行一条命令」。没有监听、没有端点、没有入站鉴权链条——只有 Host、子进程、两根管道，以及每行一条的 JSON。</p>
+<p>这大概就是它让人眼前一亮的原因：<strong>不是加了什么，而是把一整层基础设施拿掉了。</strong></p>
+<p>但别浪漫化。管道尽头，ClickHouse 依然在网络那头，账号权限依然在，SQL 依然能读到真实数据。<strong>传输可以很轻，权限不能很轻。</strong></p>
+<hr>
+<h2 id="参考"><a href="#参考" class="headerlink" title="参考"></a>参考</h2><ul>
+<li><a target="_blank" rel="noopener" href="https://github.com/ClickHouse/mcp-clickhouse">ClickHouse&#x2F;mcp-clickhouse</a>：本文配置、环境变量、鉴权与 <code>main.py</code> 均来自当前仓库 README &#x2F; 源码</li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/index.md">MCP Transports Overview（2026-07-28）</a></li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio.md">MCP stdio Transport（2026-07-28）</a></li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http.md">MCP Streamable HTTP（2026-07-28）</a></li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning.md">MCP Versioning and Compatibility</a></li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools.md">MCP Tools（2026-07-28）</a></li>
+<li><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports.md">MCP Transports（2025-11-25，旧版 initialize &#x2F; session 对照）</a></li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/AI/" rel="tag"># AI</a>
+              <a href="/tags/MCP/" rel="tag"># MCP</a>
+              <a href="/tags/stdio/" rel="tag"># stdio</a>
+              <a href="/tags/ClickHouse/" rel="tag"># ClickHouse</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/09/03/%E5%86%99%E4%BD%9C%E5%8F%91%E5%B8%83%E6%8C%87%E5%8D%97/" rel="prev" title="写作发布指南">
+                  <i class="fa fa-angle-left"></i> 写作发布指南
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    <div class="comments utterances-container"></div>
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">Vernon</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">382k</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">23:09</span>
+  </span>
+</div>
+  <div class="powered-by">由 <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/pisces/" rel="noopener" target="_blank">NexT.Pisces</a> 强力驱动
+    <a target="_blank" href="https://beian.miit.gov.cn">粤ICP备2025433887号</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+  <a role="button" class="book-mark-link book-mark-link-fixed"></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="utterances" type="application/json">{"enable":true,"repo":"chengcheng222e/chengcheng222e.github.io","issue_term":"title","theme":"github-light"}</script>
+<script src="/js/third-party/comments/utterances.js" defer></script>
+
+</body>
+</html>
